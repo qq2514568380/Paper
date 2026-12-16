@@ -1258,7 +1258,28 @@ public final class CraftServer implements Server {
                 handle.save(null, true, false); // Paper - Fix saving in unloadWorld
             }
 
+            final var holders = ((ca.spottedleaf.moonrise.patches.chunk_system.level.ChunkSystemServerLevel) handle)
+                .moonrise$getChunkTaskScheduler().chunkHolderManager.getChunkHolders();
+            for (final var holder : holders) {
+                if (holder.isFullChunkReady() && holder.getEntityChunk() != null
+                    && holder.getCurrentChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk) {
+                    chunk.unloadCallback();
+                }
+            }
+
+            // Finish saving before removing entities from their chunks.
             handle.getChunkSource().close(save);
+            for (final var holder : holders) {
+                final var slices = holder.getEntityChunk();
+                if (slices == null) {
+                    continue;
+                }
+                for (final var entity : slices.getAllEntities()) {
+                    if (!entity.isRemoved() && entity.level() == handle && !(entity instanceof net.minecraft.server.level.ServerPlayer)) {
+                        ca.spottedleaf.moonrise.common.PlatformHooks.get().unloadEntity(entity);
+                    }
+                }
+            }
             io.papermc.paper.FeatureHooks.closeEntityManager(handle, save); // SPIGOT-6722: close entityManager // Paper - chunk system
         } catch (Exception ex) {
             this.getLogger().log(Level.SEVERE, null, ex);
